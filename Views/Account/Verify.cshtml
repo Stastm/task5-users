@@ -1,0 +1,17 @@
+@model bool
+@{ ViewData["Title"] = "E-mail confirmation"; }
+
+<div class="row justify-content-center">
+    <div class="col-12 col-sm-8 col-md-6 col-lg-4">
+        <h1 class="h4 mb-3">E-mail confirmation</h1>
+        @if (Model)
+        {
+            <div class="alert alert-success">Your e-mail is confirmed.</div>
+        }
+        else
+        {
+            <div class="alert alert-danger">The link is invalid or has already been used.</div>
+        }
+        <a asp-controller="Home" asp-action="Index">Go to the app</a>
+    </div>
+</div>

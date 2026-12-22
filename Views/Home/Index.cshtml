@@ -1,0 +1,122 @@
+@model IEnumerable<Task5Users.Models.User>
+@{ ViewData["Title"] = "Users"; }
+
+@if (TempData["Status"] is string ok)
+{
+    <div class="alert alert-success alert-dismissible" role="alert">
+        @ok <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+@if (TempData["Error"] is string err)
+{
+    <div class="alert alert-danger alert-dismissible" role="alert">
+        @err <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+    </div>
+}
+
+<form method="post">
+    @* IMPORTANT: the toolbar is always visible, buttons only change enabled/disabled state *@
+    <div class="d-flex flex-wrap gap-2 justify-content-between mb-2">
+        <div class="btn-toolbar gap-2" role="toolbar" aria-label="User actions">
+            <span class="d-inline-block" data-bs-toggle="tooltip" data-bs-title="Block selected users">
+                <button type="submit" class="btn btn-outline-primary" asp-controller="Users" asp-action="Block" data-needs-selection>
+                    <i class="bi bi-lock-fill"></i> Block
+                </button>
+            </span>
+            <span class="d-inline-block" data-bs-toggle="tooltip" data-bs-title="Unblock selected users">
+                <button type="submit" class="btn btn-outline-primary" asp-controller="Users" asp-action="Unblock" aria-label="Unblock" data-needs-selection>
+                    <i class="bi bi-unlock-fill"></i>
+                </button>
+            </span>
+            <span class="d-inline-block" data-bs-toggle="tooltip" data-bs-title="Delete selected users">
+                <button type="submit" class="btn btn-outline-danger" asp-controller="Users" asp-action="Delete" aria-label="Delete" data-needs-selection>
+                    <i class="bi bi-trash-fill"></i>
+                </button>
+            </span>
+            <span class="d-inline-block" data-bs-toggle="tooltip" data-bs-title="Delete all unverified users">
+                <button type="submit" class="btn btn-outline-danger" asp-controller="Users" asp-action="DeleteUnverified" aria-label="Delete unverified">
+                    <i class="bi bi-eraser-fill"></i>
+                </button>
+            </span>
+        </div>
+        <input type="search" id="filter" class="form-control w-auto" placeholder="Filter" aria-label="Filter users" />
+    </div>
+
+    <div class="table-responsive bg-body border rounded">
+        <table class="table table-hover align-middle mb-0">
+            <thead>
+                <tr>
+                    <th style="width:1%"><input type="checkbox" id="selectAll" class="form-check-input" aria-label="Select all" /></th>
+                    <th>Name</th>
+                    <th>E-mail</th>
+                    <th>Status</th>
+                    <th>Last seen</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model)
+                {
+                    <tr class="@(u.IsBlocked ? "text-body-secondary" : "")">
+                        <td><input type="checkbox" class="form-check-input row-check" name="ids" value="@u.Id" aria-label="Select @u.Name" /></td>
+                        <td class="@(u.IsBlocked ? "text-decoration-line-through" : "")">@u.Name</td>
+                        <td>@u.Email</td>
+                        <td>@u.Status</td>
+                        <td>
+                            @if (u.LastLoginAt is { } t)
+                            {
+                                <time datetime="@t.ToUniversalTime().ToString("o")" data-bs-toggle="tooltip">@t.ToString("u")</time>
+                            }
+                            else
+                            {
+                                <span>Never</span>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</form>
+
+@section Scripts {
+<script>
+    // NOTE: "5 minutes ago" text, the exact date is shown in a tooltip
+    const rtf = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+    const units = [['year', 31536000], ['month', 2592000], ['day', 86400], ['hour', 3600], ['minute', 60]];
+    document.querySelectorAll('time[datetime]').forEach(el => {
+        const d = new Date(el.getAttribute('datetime'));
+        const sec = (d - Date.now()) / 1000;
+        const unit = units.find(([, s]) => Math.abs(sec) >= s);
+        el.textContent = unit ? rtf.format(Math.round(sec / unit[1]), unit[0]) : 'less than a minute ago';
+        el.setAttribute('data-bs-title', d.toLocaleString('en'));
+    });
+    document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => new bootstrap.Tooltip(el));
+
+    const selectAll = document.getElementById('selectAll');
+    const checks = [...document.querySelectorAll('.row-check')];
+    const needSelection = [...document.querySelectorAll('[data-needs-selection]')];
+    const visible = () => checks.filter(c => !c.closest('tr').hidden);
+
+    // IMPORTANT: buttons are enabled only when something is selected
+    function sync() {
+        const v = visible(), n = v.filter(c => c.checked).length;
+        needSelection.forEach(b => b.disabled = checks.every(c => !c.checked));
+        selectAll.checked = v.length > 0 && n === v.length;
+        selectAll.indeterminate = n > 0 && n < v.length;
+    }
+    selectAll.addEventListener('change', () => { visible().forEach(c => c.checked = selectAll.checked); sync(); });
+    checks.forEach(c => c.addEventListener('change', sync));
+
+    // NOTA BENE: rows hidden by the filter are unselected, so they cannot be changed by accident
+    document.getElementById('filter').addEventListener('input', e => {
+        const q = e.target.value.trim().toLowerCase();
+        checks.forEach(c => {
+            const tr = c.closest('tr');
+            tr.hidden = q !== '' && !tr.textContent.toLowerCase().includes(q);
+            if (tr.hidden) c.checked = false;
+        });
+        sync();
+    });
+    sync();
+</script>
+}
