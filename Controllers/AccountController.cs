@@ -30,7 +30,7 @@ public class AccountController(AppDbContext db, EmailQueue emailQueue) : Control
             Email = model.Email.Trim(),
             VerificationToken = IdHelper.GetUniqIdValue()
         };
-        // IMPORTANT: only the hash is stored, never the password itself
+      
         user.PasswordHash = hasher.HashPassword(user, model.Password);
         db.Users.Add(user);
 
@@ -38,7 +38,7 @@ public class AccountController(AppDbContext db, EmailQueue emailQueue) : Control
         {
             await db.SaveChangesAsync();
         }
-        // NOTA BENE: no "does this e-mail exist" query; the unique index rejects duplicates
+       
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "users_email_unique" })
         {
@@ -46,7 +46,7 @@ public class AccountController(AppDbContext db, EmailQueue emailQueue) : Control
             return View(model);
         }
 
-        // IMPORTANT: the e-mail is only queued here and sent later in the background
+        
         var link = Url.Action(nameof(Verify), "Account", new { token = user.VerificationToken }, Request.Scheme);
         emailQueue.Enqueue(new EmailMessage(user.Email, "Confirm your e-mail",
             $"Hello, {user.Name}!\n\nTo confirm your e-mail, open this link:\n{link}"));
@@ -55,7 +55,7 @@ public class AccountController(AppDbContext db, EmailQueue emailQueue) : Control
         return RedirectToAction(nameof(Login));
     }
 
-    // NOTE: opened from the e-mail, the user may be signed out, so no [Authorize] here
+
     [HttpGet]
     public async Task<IActionResult> Verify(string? token)
     {
@@ -64,7 +64,7 @@ public class AccountController(AppDbContext db, EmailQueue emailQueue) : Control
             : await db.Users.FirstOrDefaultAsync(u => u.VerificationToken == token);
         if (user is null) return View(false);
 
-        // NOTA BENE: a blocked user stays blocked, the status is calculated from both fields
+        
         user.EmailVerifiedAt = DateTime.UtcNow;
         user.VerificationToken = null;
         await db.SaveChangesAsync();
