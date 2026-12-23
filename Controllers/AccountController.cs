@@ -89,7 +89,7 @@ public class AccountController(AppDbContext db, EmailQueue emailQueue) : Control
             return View(model);
         }
 
-        // IMPORTANT: a blocked user must not be able to sign in
+       
         if (user.IsBlocked)
         {
             ModelState.AddModelError("", "Your account is blocked.");
@@ -99,7 +99,7 @@ public class AccountController(AppDbContext db, EmailQueue emailQueue) : Control
         user.LastLoginAt = DateTime.UtcNow;
         await db.SaveChangesAsync();
 
-        // NOTE: the cookie keeps only the user id
+        
         var identity = new ClaimsIdentity(
             [new Claim(ClaimTypes.NameIdentifier, user.Id.ToString())],
             CookieAuthenticationDefaults.AuthenticationScheme);
