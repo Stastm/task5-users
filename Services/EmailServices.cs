@@ -1,20 +1,18 @@
-using MailKit;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text;
 using System.Threading.Channels;
-using MailKit.Net.Smtp;
-using MailKit.Security;
 using Microsoft.Extensions.Options;
-using MimeKit;
 
 namespace Task5Users.Services;
 
-// NOTE: settings come from the "Email" section of the secrets
+// NOTE: settings come from the "Email" section of the configuration
 public class EmailSettings
 {
-    public string Host { get; set; } = "";
-    public int Port { get; set; } = 587;
-    public string User { get; set; } = "";
-    public string Password { get; set; } = "";
+    public string ApiKey { get; set; } = "";
+    public string ApiSecret { get; set; } = "";
     public string From { get; set; } = "";
+    public string FromName { get; set; } = "User management";
 }
 
 public record EmailMessage(string To, string Subject, string Body);
@@ -31,6 +29,8 @@ public class EmailQueue
 public class EmailSenderService(EmailQueue queue, IOptions<EmailSettings> options,
     ILogger<EmailSenderService> log) : BackgroundService
 {
+    private static readonly HttpClient Http = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         await foreach (var message in queue.Reader.ReadAllAsync(stoppingToken))
@@ -47,19 +47,32 @@ public class EmailSenderService(EmailQueue queue, IOptions<EmailSettings> option
         }
     }
 
+    // IMPORTANT: e-mail goes over HTTPS (Mailjet API), because free hosting blocks SMTP ports
     private async Task SendAsync(EmailMessage message, CancellationToken ct)
     {
         var s = options.Value;
-        var mime = new MimeMessage();
-        mime.From.Add(MailboxAddress.Parse(s.From));
-        mime.To.Add(MailboxAddress.Parse(message.To));
-        mime.Subject = message.Subject;
-        mime.Body = new TextPart("plain") { Text = message.Body };
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.mailjet.com/v3.1/send");
+        var credentials = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{s.ApiKey}:{s.ApiSecret}"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
+        request.Content = JsonContent.Create(new
+        {
+            Messages = new[]
+            {
+                new
+                {
+                    From = new { Email = s.From, Name = s.FromName },
+                    To = new[] { new { Email = message.To } },
+                    Subject = message.Subject,
+                    TextPart = message.Body
+                }
+            }
+        });
 
-        using var client = new SmtpClient();
-        await client.ConnectAsync(s.Host, s.Port, SecureSocketOptions.StartTls, ct);
-        await client.AuthenticateAsync(s.User, s.Password, ct);
-        await client.SendAsync(mime, ct);
-        await client.DisconnectAsync(true, ct);
+        using var response = await Http.SendAsync(request, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var details = await response.Content.ReadAsStringAsync(ct);
+            throw new InvalidOperationException($"Mailjet answered {(int)response.StatusCode}: {details}");
+        }
     }
 }
